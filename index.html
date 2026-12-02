@@ -115,11 +115,11 @@ select{font:inherit;padding:8px 10px;border-radius:8px;border:1px solid var(--li
 <script>
 /* Formato del examen final ordinario (documento de horarios 26-27, Cataluña online) */
 const SUBJ = {
-  // Tramo 15:00-16:55 compartido por DWEC, DWES y Ciberseguridad (115 min). Estructura de los modelos reales:
-  // DWES y DWEC 24 de teoría + 6 de caso práctico, Ciberseguridad 16 + 4. Tiempo repartido en proporción.
-  dwes:{nombre:"Desarrollo web en entorno servidor", corto:"DWES", n:30, cp:6, min:43, hora:"domingo 13 de diciembre, tramo 15:00 - 16:55"},
-  dwec:{nombre:"Desarrollo web en entorno cliente", corto:"DWEC", n:30, cp:6, min:43, hora:"domingo 13 de diciembre, tramo 15:00 - 16:55"},
-  cibe:{nombre:"Ciberseguridad (módulo optativo)", corto:"Ciberseguridad", n:20, cp:4, min:29, hora:"domingo 13 de diciembre, tramo 15:00 - 16:55"},
+  // Convocatoria de diciembre: tramo 15:00-16:55 para DWEC (20p), DWES (20p) y Ciberseguridad (10p).
+  // Como en los modelos, las últimas preguntas son de un caso práctico: 4 en las de 20 y 2 en las de 10.
+  dwes:{nombre:"Desarrollo web en entorno servidor", corto:"DWES", n:20, cp:4, min:45, hora:"domingo 13 de diciembre, tramo 15:00 - 16:55"},
+  dwec:{nombre:"Desarrollo web en entorno cliente", corto:"DWEC", n:20, cp:4, min:45, hora:"domingo 13 de diciembre, tramo 15:00 - 16:55"},
+  cibe:{nombre:"Ciberseguridad (módulo optativo)", corto:"Ciberseguridad", n:10, cp:2, min:22, hora:"domingo 13 de diciembre, tramo 15:00 - 16:55"},
   sost:{nombre:"Sostenibilidad aplicada al sistema productivo", corto:"Sostenibilidad", n:10, cp:2, min:25, hora:"domingo 13 de diciembre, tramo 17:00 - 17:55"}
 };
 const FECHA_EXAMEN = new Date(2026, 11, 13);
@@ -154,7 +154,7 @@ const repartir = (qs, n) => { const g = {}; shuffle(qs).forEach(q => (g[q.t] = g
 const examenOficial = qs => { const { n, cp: k } = SUBJ[subj]; const casos = {}; qs.filter(q => q.cp).forEach(q => (casos[q.cp] = casos[q.cp] || []).push(q));
   const lista = Object.values(casos).filter(c => c.length >= k); const teoria = qs.filter(q => !q.cp);
   if (!k || !lista.length) return repartir(teoria, n);
-  const g = shuffle(lista)[0]; const caso = g.length > k ? shuffle(g).slice(0, k) : g.slice(0, k);
+  const g = shuffle(lista)[0]; const caso = g.length > k ? shuffle(g.map((q, i) => i)).slice(0, k).sort((a, b) => a - b).map(i => g[i]) : g.slice(0, k);
   return repartir(teoria, n - caso.length).concat(caso); };
 // Preguntas con opciones que se refieren a otras ("Ninguna de las anteriores", "A y C son correctas"): se respeta el orden original
 const ordenFijo = q => q.o.some(o => /anteriores|^[A-D] y [A-D]\b|^ninguna es correcta/i.test(o));
