@@ -458,14 +458,23 @@ function terminar(){
 }
 
 /* ---------- Arranque ---------- */
+// Cada vez que cambies cualquier archivo, sube este número y el de version.json (los dos iguales)
+const VERSION = "1";
 (async function(){
   $("#view").append(el("section", {class:"card"}, el("p", {class:"empty"}, "Cargando preguntas…")));
+  // Versión publicada: se lee siempre sin caché (?t=ahora). Si esta página es más antigua, se recarga
+  // con ?v=versión para saltarse la copia guardada, y los JSON se piden con esa versión.
+  let v = VERSION;
+  try { v = String((await (await fetch("version.json?t=" + Date.now(), { cache: "no-store" })).json()).v); } catch {}
+  const enUrl = new URLSearchParams(location.search).get("v");
+  if (v !== VERSION && enUrl !== v) { location.replace(location.pathname + "?v=" + encodeURIComponent(v)); return; }
+  const conV = f => f + "?v=" + encodeURIComponent(v);
   try {
-    const r = await fetch("preguntas.json");
+    const r = await fetch(conV("preguntas.json"));
     BANK = await r.json();
-    try { EXAMS = await (await fetch("examenes.json")).json(); } catch { EXAMS = {}; }
-    try { RES = await (await fetch("resumenes.json")).json(); } catch { RES = {}; }
-    try { ESQ = await (await fetch("esquemas.json")).json(); } catch { ESQ = {}; }
+    try { EXAMS = await (await fetch(conV("examenes.json"))).json(); } catch { EXAMS = {}; }
+    try { RES = await (await fetch(conV("resumenes.json"))).json(); } catch { RES = {}; }
+    try { ESQ = await (await fetch(conV("esquemas.json"))).json(); } catch { ESQ = {}; }
   } catch {
     $("#view").textContent = "";
     $("#view").append(el("section", {class:"card"}, el("p", {}, "No se han podido cargar las preguntas. Recarga la página.")));
