@@ -70,6 +70,33 @@ select{font:inherit;padding:8px 10px;border-radius:8px;border:1px solid var(--li
 .hist th,.hist td{text-align:left;padding:6px 8px;border-bottom:1px solid var(--line)}
 .scroll{overflow-x:auto}
 .note{font-size:.82rem;color:var(--muted)}
+.esq{margin-top:0}
+.esq .raiz{background:var(--accent);color:var(--surface);font-weight:700;padding:10px 14px;border-radius:10px;text-align:center;font-size:1.05rem}
+.esq .rama{border:1px solid var(--line);border-left:4px solid var(--accent);border-radius:10px;padding:10px 12px;margin-top:12px}
+.esq .rama-t{font-weight:700;color:var(--accent)}
+.esq ul{list-style:none;margin:6px 0 0;padding-left:16px;border-left:2px solid var(--accent-soft)}
+.esq li{position:relative;margin:5px 0;padding-left:10px}
+.esq li::before{content:"";position:absolute;left:-16px;top:.75em;width:22px;border-top:2px solid var(--accent-soft)}
+.esq .nodo b{font-weight:600}
+.esq .nota{display:block;color:var(--muted);font-size:.88em;margin-top:1px}
+.esq .rama-t .nota{font-weight:400}
+.temas{display:flex;flex-wrap:wrap;gap:8px}
+.temas .tab{font-weight:500}
+.md{line-height:1.6}
+.md h2{font-size:1.3rem;margin-top:6px}
+.md h3{font-size:1.08rem;margin:18px 0 6px;color:var(--accent)}
+.md h4{font-size:.98rem;margin:12px 0 4px;font-family:var(--font-display)}
+.md p{margin:6px 0}
+.md ul,.md ol{margin:6px 0;padding-left:22px}
+.md li{margin:3px 0}
+.md code{font:.86em ui-monospace,Menlo,Consolas,monospace;background:var(--accent-soft);padding:1px 5px;border-radius:4px}
+.md pre.code code{background:none;padding:0}
+.md pre.code{margin:8px 0}
+.md table{border-collapse:collapse;width:100%;font-size:.9rem;margin:8px 0}
+.md th,.md td{border:1px solid var(--line);padding:6px 8px;text-align:left;vertical-align:top}
+.md th{background:var(--accent-soft)}
+.md blockquote{border-left:3px solid var(--accent);background:var(--accent-soft);margin:8px 0;padding:8px 12px;border-radius:0 8px 8px 0}
+.md blockquote>:first-child{margin-top:0}.md blockquote>:last-child{margin-bottom:0}
 @media (prefers-reduced-motion:reduce){.progress i{transition:none}}
 </style>
 
@@ -98,6 +125,9 @@ const FECHA_EXAMEN = new Date(2026, 11, 13);
 const factorT = n => n >= 30 ? 3 : n >= 20 ? 4 : 6;
 const ORDEN = ["sost","dwes","dwec","cibe"];
 let BANK = [];
+let RES = {};          // resúmenes por asignatura y tema
+let ESQ = {};          // esquemas por asignatura y tema
+let resModo = "resumen";
 let EXAMS = {};       // exámenes reales de modelo (orden y opciones fijas)          // todas las preguntas
 let subj = "sost";      // asignatura activa
 let progreso = { historial: [], fallos: {} };   // se guarda por usuario
@@ -221,6 +251,13 @@ function home(){
     el("div", {class:"row"}, el("label", {for:"n-preg"}, "Simulacro:"), nSel, el("label", {for:"tema-sel"}, "Tema:"), temaSel)
   ));
 
+  const res = RES[subj] || {};
+  const temasRes = Object.keys(res).map(Number).sort((a, b) => a - b);
+  if (temasRes.length) v.append(el("section", {class:"card"},
+    el("h3", {}, "Resúmenes y esquemas del temario"),
+    el("p", {class:"sub"}, "Lee el resumen o el esquema de un tema y luego practica sus preguntas."),
+    el("div", {class:"temas"}, ...temasRes.map(t => el("button", {class:"tab", onclick(){ verResumen(t); }}, `Tema ${t}`)))));
+
   if (hist.length) {
     const rows = hist.slice(-10).reverse().map(h => el("tr", {},
       el("td", {}, new Date(h.fecha).toLocaleDateString("es-ES", {day:"2-digit", month:"2-digit", hour:"2-digit", minute:"2-digit"})),
@@ -230,6 +267,67 @@ function home(){
         el("thead", {}, el("tr", {}, el("th", {}, "Fecha"), el("th", {}, "Modo"), el("th", {}, "Aciertos"), el("th", {}, "Nota"))),
         el("tbody", {}, rows)))));
   }
+}
+/* ---------- Resúmenes: markdown sencillo pintado con nodos (sin innerHTML) ---------- */
+function inlineMd(txt){
+  const out = []; const re = /(`[^`]+`|\*\*(?:[^*`]|`[^`]*`|\*(?!\*))+\*\*|\*[^*\s][^*]*\*)/g; let last = 0, m;
+  while ((m = re.exec(txt))) { if (m.index > last) out.push(txt.slice(last, m.index));
+    const s = m[0];
+    out.push(s[0] === "`" ? el("code", {}, s.slice(1, -1)) : s.startsWith("**") ? el("strong", {}, ...inlineMd(s.slice(2, -2))) : el("em", {}, ...inlineMd(s.slice(1, -1))));
+    last = re.lastIndex; }
+  if (last < txt.length) out.push(txt.slice(last)); return out;
+}
+function mdToNodes(md){
+  const lines = md.replace(/\r/g, "").split("\n"); const out = []; let i = 0;
+  while (i < lines.length) {
+    const L = lines[i];
+    if (/^```/.test(L)) { const buf = []; i++; while (i < lines.length && !/^```/.test(lines[i])) buf.push(lines[i++]); i++; out.push(el("pre", {class:"code"}, el("code", {}, buf.join("\n")))); continue; }
+    if (/^#{2,4} /.test(L)) { const n = L.match(/^#+/)[0].length; out.push(el("h" + n, {}, ...inlineMd(L.slice(n + 1)))); i++; continue; }
+    if (/^>( |$)/.test(L)) { const buf = []; while (i < lines.length && /^>( |$)/.test(lines[i])) buf.push(lines[i++].replace(/^> ?/, "")); out.push(el("blockquote", {}, ...mdToNodes(buf.join("\n")))); continue; }
+    if (/^\|/.test(L)) { const rows = []; while (i < lines.length && /^\|/.test(lines[i])) rows.push(lines[i++]);
+      const cells = r => r.replace(/^\||\|$/g, "").split(/(?<!\\)\|/).map(c => c.trim().replace(/\\\|/g, "|"));
+      const body = rows.filter((r, k) => k !== 1 || !/^[|\s:-]+$/.test(r));
+      out.push(el("div", {class:"scroll"}, el("table", {}, el("thead", {}, el("tr", {}, ...cells(body[0]).map(c => el("th", {}, ...inlineMd(c))))),
+        el("tbody", {}, ...body.slice(1).map(r => el("tr", {}, ...cells(r).map(c => el("td", {}, ...inlineMd(c))))))))); continue; }
+    if (/^\s*([-*]|\d+\.) /.test(L)) { const ordered = /^\s*\d+\./.test(L); const list = el(ordered ? "ol" : "ul"); let li = null, sub = null;
+      while (i < lines.length && /^\s*([-*]|\d+\.) /.test(lines[i])) { const x = lines[i++]; const txt = x.replace(/^\s*([-*]|\d+\.) /, "");
+        if (/^\s{2,}/.test(x) && li) { if (!sub) { sub = el("ul"); li.append(sub); } sub.append(el("li", {}, ...inlineMd(txt))); }
+        else { li = el("li", {}, ...inlineMd(txt)); sub = null; list.append(li); } }
+      out.push(list); continue; }
+    if (!L.trim()) { i++; continue; }
+    const buf = []; while (i < lines.length && lines[i].trim() && !/^(#{2,4} |```|> |\||\s*([-*]|\d+\.) )/.test(lines[i])) buf.push(lines[i++]);
+    out.push(el("p", {}, ...inlineMd(buf.join(" "))));
+  }
+  return out;
+}
+function esquemaNodes(root){
+  const item = n => el("li", {},
+    el("span", {class:"nodo"}, el("b", {}, n.t), n.n ? el("span", {class:"nota"}, n.n) : null),
+    n.c.length ? el("ul", {}, ...n.c.map(item)) : null);
+  return el("div", {class:"esq"},
+    el("div", {class:"raiz"}, root.t),
+    ...root.c.map(sec => el("div", {class:"rama"},
+      el("div", {class:"rama-t"}, sec.t, sec.n ? el("span", {class:"nota"}, sec.n) : null),
+      sec.c.length ? el("ul", {}, ...sec.c.map(item)) : null)));
+}
+function verResumen(t){
+  const v = $("#view"); v.textContent = "";
+  const qs = BANK.filter(q => q.s === subj && q.t === t);
+  const temas = Object.keys(RES[subj] || {}).map(Number).sort((a, b) => a - b); const k = temas.indexOf(t);
+  const nav = () => el("div", {class:"row"},
+    el("button", {class:"btn ghost", onclick(){ home(); window.scrollTo(0, 0); }}, "← Volver"),
+    k > 0 ? el("button", {class:"btn ghost", onclick(){ verResumen(temas[k - 1]); }}, `Tema ${temas[k - 1]}`) : null,
+    k < temas.length - 1 ? el("button", {class:"btn ghost", onclick(){ verResumen(temas[k + 1]); }}, `Tema ${temas[k + 1]}`) : null,
+    qs.length ? el("button", {class:"btn", onclick(){ start("practica", shuffle(qs)); }}, `Practicar el tema ${t} (${qs.length})`) : null);
+  const esq = ESQ[subj] && ESQ[subj][t];
+  if (!esq) resModo = "resumen";
+  const modos = esq ? el("div", {class:"tabs modo"},
+    ...[["resumen", "Resumen"], ["esquema", "Esquema"]].map(([m, txt]) =>
+      el("button", {class:"tab", role:"tab", "aria-selected": String(resModo === m), onclick(){ resModo = m; verResumen(t); }}, txt))) : null;
+  const cuerpo = resModo === "esquema" ? esquemaNodes(esq) : el("div", {class:"md"}, ...mdToNodes(RES[subj][t]));
+  v.append(el("section", {class:"card"}, el("p", {class:"sub"}, `${SUBJ[subj].nombre} · ${resModo === "esquema" ? "Esquema" : "Resumen"}`), nav(), modos,
+    cuerpo, nav()));
+  window.scrollTo(0, 0);
 }
 function diasHasta(){
   const hoy = new Date(); hoy.setHours(0, 0, 0, 0);
@@ -362,6 +460,8 @@ function terminar(){
     const r = await fetch("preguntas.json");
     BANK = await r.json();
     try { EXAMS = await (await fetch("examenes.json")).json(); } catch { EXAMS = {}; }
+    try { RES = await (await fetch("resumenes.json")).json(); } catch { RES = {}; }
+    try { ESQ = await (await fetch("esquemas.json")).json(); } catch { ESQ = {}; }
   } catch {
     $("#view").textContent = "";
     $("#view").append(el("section", {class:"card"}, el("p", {}, "No se han podido cargar las preguntas. Recarga la página.")));
