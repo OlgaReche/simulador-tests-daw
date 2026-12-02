@@ -47,6 +47,7 @@ select{font:inherit;padding:8px 10px;border-radius:8px;border:1px solid var(--li
 .meta{display:flex;justify-content:space-between;gap:8px;color:var(--muted);font-size:.85rem;flex-wrap:wrap}
 .tag{display:inline-block;font-size:.72rem;font-weight:600;letter-spacing:.04em;text-transform:uppercase;padding:2px 8px;border-radius:99px;background:var(--accent-soft);color:var(--accent)}
 .q{font-size:1.08rem;font-weight:600;margin:0}
+.caso.mono{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:.84rem}
 .caso{border:1px solid var(--line);border-radius:8px;padding:10px 12px;font-size:.95rem;line-height:1.5;white-space:pre-wrap;max-height:45vh;overflow:auto}
 .code{border:1px solid var(--line);border-radius:8px;padding:10px 12px;margin:0;font:.88rem/1.45 ui-monospace,Menlo,Consolas,monospace;overflow:auto;white-space:pre}
 .opts{display:flex;flex-direction:column;gap:8px}
@@ -114,11 +115,12 @@ select{font:inherit;padding:8px 10px;border-radius:8px;border:1px solid var(--li
 <script>
 /* Formato del examen final ordinario (documento de horarios 26-27, Cataluña online) */
 const SUBJ = {
-  // Tramo 15:00-16:55 compartido por DWEC, DWES y Ciberseguridad (50 preguntas en 115 min)
-  dwes:{nombre:"Desarrollo web en entorno servidor", corto:"DWES", n:20, min:45, hora:"domingo 13 de diciembre, tramo 15:00 - 16:55"},
-  dwec:{nombre:"Desarrollo web en entorno cliente", corto:"DWEC", n:20, min:45, hora:"domingo 13 de diciembre, tramo 15:00 - 16:55"},
-  cibe:{nombre:"Ciberseguridad (módulo optativo)", corto:"Ciberseguridad", n:10, min:22, hora:"domingo 13 de diciembre, tramo 15:00 - 16:55"},
-  sost:{nombre:"Sostenibilidad aplicada al sistema productivo", corto:"Sostenibilidad", n:10, min:25, hora:"domingo 13 de diciembre, tramo 17:00 - 17:55"}
+  // Tramo 15:00-16:55 compartido por DWEC, DWES y Ciberseguridad (115 min). Estructura de los modelos reales:
+  // DWES y DWEC 24 de teoría + 6 de caso práctico, Ciberseguridad 16 + 4. Tiempo repartido en proporción.
+  dwes:{nombre:"Desarrollo web en entorno servidor", corto:"DWES", n:30, cp:6, min:43, hora:"domingo 13 de diciembre, tramo 15:00 - 16:55"},
+  dwec:{nombre:"Desarrollo web en entorno cliente", corto:"DWEC", n:30, cp:6, min:43, hora:"domingo 13 de diciembre, tramo 15:00 - 16:55"},
+  cibe:{nombre:"Ciberseguridad (módulo optativo)", corto:"Ciberseguridad", n:20, cp:4, min:29, hora:"domingo 13 de diciembre, tramo 15:00 - 16:55"},
+  sost:{nombre:"Sostenibilidad aplicada al sistema productivo", corto:"Sostenibilidad", n:10, cp:2, min:25, hora:"domingo 13 de diciembre, tramo 17:00 - 17:55"}
 };
 const FECHA_EXAMEN = new Date(2026, 11, 13);
 // T de la fórmula oficial: nota = (B − E/T) / N × 10
@@ -148,10 +150,12 @@ const el = (tag, attrs = {}, ...kids) => {
 const shuffle = a => { a = a.slice(); for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
 // Reparte n preguntas entre todos los temas (una de cada tema por turnos), como un examen real
 const repartir = (qs, n) => { const g = {}; shuffle(qs).forEach(q => (g[q.t] = g[q.t] || []).push(q)); const temas = shuffle(Object.keys(g)); const out = []; while (out.length < n && temas.some(t => g[t].length)) for (const t of temas) { if (out.length >= n) break; if (g[t].length) out.push(g[t].pop()); } return shuffle(out); };
-// Sostenibilidad: 8 de teoría + 2 de un caso práctico (al final, como en el examen real)
-const examenOficial = qs => { const n = SUBJ[subj].n; const casos = {}; qs.filter(q => q.cp).forEach(q => (casos[q.cp] = casos[q.cp] || []).push(q));
-  const lista = Object.values(casos).filter(c => c.length >= 2); if (subj !== "sost" || !lista.length) return repartir(qs, n);
-  const caso = shuffle(lista)[0].slice(0, 2); return repartir(qs.filter(q => !q.cp), n - caso.length).concat(caso); };
+// Como en los modelos reales: teoría y, al final, las preguntas de un caso práctico (SUBJ[subj].cp)
+const examenOficial = qs => { const { n, cp: k } = SUBJ[subj]; const casos = {}; qs.filter(q => q.cp).forEach(q => (casos[q.cp] = casos[q.cp] || []).push(q));
+  const lista = Object.values(casos).filter(c => c.length >= k); const teoria = qs.filter(q => !q.cp);
+  if (!k || !lista.length) return repartir(teoria, n);
+  const g = shuffle(lista)[0]; const caso = g.length > k ? shuffle(g).slice(0, k) : g.slice(0, k);
+  return repartir(teoria, n - caso.length).concat(caso); };
 // Preguntas con opciones que se refieren a otras ("Ninguna de las anteriores", "A y C son correctas"): se respeta el orden original
 const ordenFijo = q => q.o.some(o => /anteriores|^[A-D] y [A-D]\b|^ninguna es correcta/i.test(o));
 const qid = q => q.s + ":" + q.t + ":" + hash(q.q);
@@ -236,7 +240,7 @@ function home(){
     el("h3", {}, "Elige cómo practicar"),
     el("div", {class:"modes"},
       el("button", {class:"mode", onclick(){ start("oficial", examenOficial(qs), { penal: true, minutos: SUBJ[subj].min }); }},
-        el("strong", {}, "Examen como el real"), el("small", {}, `${subj === "sost" ? "8 preguntas de teoría y 2 de un caso práctico" : SUBJ[subj].n + " preguntas al azar"}, ${SUBJ[subj].min} minutos y las falladas restan. Se corrige al final.`)),
+        el("strong", {}, "Examen como el real"), el("small", {}, `${SUBJ[subj].n - SUBJ[subj].cp} preguntas de teoría y ${SUBJ[subj].cp} de un caso práctico, ${SUBJ[subj].min} minutos y las falladas restan. Se corrige al final.`)),
       ...(EXAMS[subj] || []).map(x => el("button", {class:"mode", onclick(){ const ex = x.preguntas; start("real", ex, { penal: true, fijo: true, minutos: Math.round(SUBJ[subj].min * ex.length / SUBJ[subj].n) }); }},
         el("strong", {}, "Examen real de modelo"), el("small", {}, `${x.titulo}: las ${x.preguntas.length} preguntas en el mismo orden, con tiempo y las falladas restan.`))),
       el("button", {class:"mode", onclick(){ start("examen", repartir(qs, +nSel.value)); }},
@@ -393,7 +397,7 @@ function pregunta(){
       run.fin ? el("span", {id:"reloj", "aria-live":"off"}, "Quedan " + restante()) : null,
       el("span", {}, el("span", {class:"tag"}, q.src === "real" ? `Pregunta ${q.n} del modelo` : `Tema ${q.t}`), q.src === "prof" ? " " : null, q.src === "prof" ? el("span", {class:"tag"}, "Del profesor") : null)),
     el("div", {class:"progress", "aria-hidden":"true"}, el("i", {style:`width:${(run.i / total) * 100}%`})),
-    q.cp ? el("div", {class:"caso"}, el("strong", {}, "Caso práctico. "), q.cp) : null,
+    q.cp ? el("div", {class:"caso" + (/\n01: /.test(q.cp) ? " mono" : "")}, el("strong", {}, "Caso práctico. "), q.cp) : null,
     el("p", {class:"q"}, q.q),
     q.code ? el("pre", {class:"code"}, q.code) : null,
     opts,
