@@ -187,7 +187,7 @@ async function initStore(){
   } catch { store = local; }
 }
 async function loadProgress(){
-  try { const p = await store.load(); if (p && Array.isArray(p.historial)) progreso = { historial: p.historial, fallos: p.fallos || {} }; } catch {}
+  try { const g = await store.load(); const p = g && JSON.parse(JSON.stringify(g)); /* copia modificable */ if (p && Array.isArray(p.historial)) progreso = { historial: p.historial, fallos: p.fallos || {} }; } catch {}
 }
 let saving = Promise.resolve();
 function saveProgress(){ saving = saving.then(() => store.save(progreso)).catch(() => {}); }
@@ -461,7 +461,7 @@ function terminar(){
 
 /* ---------- Arranque ---------- */
 // Cada vez que cambies cualquier archivo, sube este número y el de version.json (los dos iguales)
-const VERSION = "2";
+const VERSION = "3";
 (async function(){
   $("#view").append(el("section", {class:"card"}, el("p", {class:"empty"}, "Cargando preguntas…")));
   // Versión publicada: se lee siempre sin caché (?t=ahora). Si esta página es más antigua, se recarga
