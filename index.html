@@ -152,7 +152,9 @@ const shuffle = a => { a = a.slice(); for (let i = a.length - 1; i > 0; i--) { c
 const repartir = (qs, n) => { const g = {}; shuffle(qs).forEach(q => (g[q.t] = g[q.t] || []).push(q)); const temas = shuffle(Object.keys(g)); const out = []; while (out.length < n && temas.some(t => g[t].length)) for (const t of temas) { if (out.length >= n) break; if (g[t].length) out.push(g[t].pop()); } return shuffle(out); };
 // Como en los modelos reales: teoría y, al final, las preguntas de un caso práctico (SUBJ[subj].cp)
 const examenOficial = qs => { const { n, cp: k } = SUBJ[subj]; const casos = {}; qs.filter(q => q.cp).forEach(q => (casos[q.cp] = casos[q.cp] || []).push(q));
-  const lista = Object.values(casos).filter(c => c.length >= k); const teoria = qs.filter(q => !q.cp);
+  let lista = Object.values(casos).filter(c => c.length >= k); const teoria = qs.filter(q => !q.cp);
+  // DWEC: el profesor avisó de que el caso será de formulario y validaciones
+  const forms = lista.filter(c => c[0].tipo === "form"); if (subj === "dwec" && forms.length) lista = forms;
   if (!k || !lista.length) return repartir(teoria, n);
   const g = shuffle(lista)[0]; const caso = g.length > k ? shuffle(g.map((q, i) => i)).slice(0, k).sort((a, b) => a - b).map(i => g[i]) : g.slice(0, k);
   return repartir(teoria, n - caso.length).concat(caso); };
@@ -459,7 +461,7 @@ function terminar(){
 
 /* ---------- Arranque ---------- */
 // Cada vez que cambies cualquier archivo, sube este número y el de version.json (los dos iguales)
-const VERSION = "1";
+const VERSION = "2";
 (async function(){
   $("#view").append(el("section", {class:"card"}, el("p", {class:"empty"}, "Cargando preguntas…")));
   // Versión publicada: se lee siempre sin caché (?t=ahora). Si esta página es más antigua, se recarga
