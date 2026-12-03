@@ -1,4 +1,4 @@
-<title>Simulador de tests DAW</title>
+<title>Simulador de tests DAW y DAM</title>
 <meta name="claude:viewport-fit-sides" content="cover">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Space+Grotesk:wght@500;700&display=swap">
 <style>
@@ -103,7 +103,7 @@ select{font:inherit;padding:8px 10px;border-radius:8px;border:1px solid var(--li
 
 <div class="wrap">
   <header>
-    <h1>Simulador de tests DAW</h1>
+    <h1>Simulador de tests DAW y DAM</h1>
     <p class="sub">Preguntas tipo examen de 4 opciones sacadas del temario. Cada test es distinto.</p>
   </header>
 
@@ -122,19 +122,22 @@ const SUBJ = {
   cibe:{nombre:"Ciberseguridad (módulo optativo)", corto:"Ciberseguridad", n:10, cp:2, min:22, hora:"domingo 13 de diciembre, tramo 15:00 - 16:55"},
   sost:{nombre:"Sostenibilidad aplicada al sistema productivo", corto:"Sostenibilidad", n:10, cp:2, min:25, hora:"domingo 13 de diciembre, tramo 17:00 - 17:55"},
   // Tramo 17:00-17:55 compartido con Sostenibilidad (10p): IPE II tiene 20 preguntas
-  ipe:{nombre:"Itinerario personal para la empleabilidad II", corto:"IPE II", n:20, cp:4, min:30, hora:"domingo 13 de diciembre, tramo 17:00 - 17:55"}
+  ipe:{nombre:"Itinerario personal para la empleabilidad II", corto:"IPE II", n:20, cp:4, min:30, hora:"domingo 13 de diciembre, tramo 17:00 - 17:55"},
+  // DAM: mismo día y tramo que Cliente y Servidor; 16 preguntas tipo test + 4 de caso práctico
+  di:{nombre:"Desarrollo de interfaces", corto:"DI", n:20, cp:4, min:45, hora:"domingo 13 de diciembre, tramo 15:00 - 16:55"},
+  ad:{nombre:"Acceso a datos", corto:"AD", n:20, cp:4, min:45, hora:"domingo 13 de diciembre, tramo 15:00 - 16:55"}
 };
 const FECHA_EXAMEN = new Date(2026, 11, 13);
 // T de la fórmula oficial: nota = (B − E/T) / N × 10
 const factorT = n => n >= 30 ? 3 : n >= 20 ? 4 : 6;
-const ORDEN = ["sost","dwes","dwec","cibe","ipe"];
+const ORDEN = ["sost","dwes","dwec","cibe","ipe","di","ad"];
 let BANK = [];
 let RES = {};          // resúmenes por asignatura y tema
 let ESQ = {};          // esquemas por asignatura y tema
 let resModo = "resumen";
 let EXAMS = {};       // exámenes reales de modelo (orden y opciones fijas)          // todas las preguntas
 let subj = "sost";      // asignatura activa
-let progreso = { historial: [], fallos: {} };   // se guarda por usuario
+let progreso = { historial: [], fallos: {}, temas: {} };   // se guarda por usuario
 let store = null;       // {load, save}
 let run = null;         // test en curso
 
@@ -189,7 +192,7 @@ async function initStore(){
   } catch { store = local; }
 }
 async function loadProgress(){
-  try { const g = await store.load(); const p = g && JSON.parse(JSON.stringify(g)); /* copia modificable */ if (p && Array.isArray(p.historial)) progreso = { historial: p.historial, fallos: p.fallos || {} }; } catch {}
+  try { const g = await store.load(); const p = g && JSON.parse(JSON.stringify(g)); /* copia modificable */ if (p && Array.isArray(p.historial)) progreso = { historial: p.historial, fallos: p.fallos || {}, temas: p.temas || {} }; } catch {}
 }
 let saving = Promise.resolve();
 function saveProgress(){ saving = saving.then(() => store.save(progreso)).catch(() => {}); }
@@ -258,6 +261,8 @@ function home(){
     ),
     el("div", {class:"row"}, el("label", {for:"n-preg"}, "Simulacro:"), nSel, el("label", {for:"tema-sel"}, "Tema:"), temaSel)
   ));
+
+  const peor = peorAprendidos(qs, temas); if (peor) v.append(peor);
 
   const res = RES[subj] || {};
   const temasRes = Object.keys(res).map(Number).sort((a, b) => a - b);
@@ -412,9 +417,38 @@ function pregunta(){
   ));
 }
 
+/* ---------- Temas peor aprendidos ---------- */
+function tituloTema(t){ const r = RES[subj] && RES[subj][t]; const m = r && /^##\s*Tema\s*\d+\.\s*(.+)$/m.exec(r); return m ? m[1].trim() : ""; }
+function peorAprendidos(qs, temas){
+  const MIN = 5;   // respuestas mínimas de un tema para fiarse de su % de error
+  const filas = temas.map(t => {
+    const pend = qs.filter(q => q.t === t && (progreso.fallos[qid(q)] || 0) > 0);
+    const [ok, mal] = progreso.temas[subj + "|" + t] || [0, 0];
+    const n = ok + mal;
+    return { t, pend, n, err: n ? mal / n : 0 };
+  }).filter(f => f.pend.length || f.err > 0);
+  if (!filas.length) return null;
+  const peso = f => f.n >= MIN ? f.err : -1;
+  filas.sort((a, b) => (peso(b) - peso(a)) || (b.pend.length - a.pend.length) || (a.t - b.t));
+  const rows = filas.slice(0, 5).map(f => el("tr", {},
+    el("td", {}, el("strong", {}, `Tema ${f.t}`), tituloTema(f.t) ? el("div", {class:"note"}, tituloTema(f.t)) : ""),
+    el("td", {}, String(f.pend.length)),
+    el("td", {}, f.n ? [`${Math.round(f.err * 100)}\u00a0%`, el("div", {class:"note"}, `${f.n} resp.`)] : "—"),
+    el("td", {}, el("div", {class:"row"},
+      el("button", {class:"btn ghost", disabled: !f.pend.length, onclick(){ start("fallos", shuffle(f.pend)); }}, "Repasar"),
+      RES[subj] && RES[subj][f.t] ? el("button", {class:"btn ghost", onclick(){ verResumen(f.t); }}, "Resumen") : ""))));
+  return el("section", {class:"card"},
+    el("h3", {}, "Temas peor aprendidos"),
+    el("p", {class:"sub"}, `Primero los temas con más % de error (cuando tienen al menos ${MIN} respuestas); después, los que tienen más preguntas falladas pendientes. El % de error se cuenta desde el 3 de diciembre.`),
+    el("div", {class:"scroll"}, el("table", {class:"hist"},
+      el("thead", {}, el("tr", {}, el("th", {}, "Tema"), el("th", {}, "Fallos pendientes"), el("th", {}, "% de error"), el("th", {}, ""))),
+      el("tbody", {}, rows))));
+}
+
 function registrar(q, ok){
   const id = qid(q);
   if (ok) delete progreso.fallos[id]; else progreso.fallos[id] = (progreso.fallos[id] || 0) + 1;
+  const k = q.s + "|" + q.t, c = progreso.temas[k] || (progreso.temas[k] = [0, 0]); c[ok ? 0 : 1]++;   /* aciertos y fallos por tema */
 }
 
 function terminar(){
@@ -463,7 +497,7 @@ function terminar(){
 
 /* ---------- Arranque ---------- */
 // Cada vez que cambies cualquier archivo, sube este número y el de version.json (los dos iguales)
-const VERSION = "4";
+const VERSION = "6";
 (async function(){
   $("#view").append(el("section", {class:"card"}, el("p", {class:"empty"}, "Cargando preguntas…")));
   // Versión publicada: se lee siempre sin caché (?t=ahora). Si esta página es más antigua, se recarga
