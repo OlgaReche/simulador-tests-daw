@@ -47,6 +47,9 @@ select{font:inherit;padding:8px 10px;border-radius:8px;border:1px solid var(--li
 .progress i{display:block;height:100%;background:var(--accent);transition:width .25s}
 .meta{display:flex;justify-content:space-between;gap:8px;color:var(--muted);font-size:.85rem;flex-wrap:wrap}
 .tag{display:inline-block;font-size:.72rem;font-weight:600;letter-spacing:.04em;text-transform:uppercase;padding:2px 8px;border-radius:99px;background:var(--accent-soft);color:var(--accent)}
+.tag.origen-tema{background:#dff3e4;color:#1d6b35}.tag.origen-repaso{background:#e6e1fa;color:#4b3aa0}.tag.origen-prof{background:#fde7d2;color:#9a4a07}.tag.origen-gen{background:#eceef1;color:#5b6270}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]) .tag.origen-tema{background:#1e3d28;color:#9fe0b2}:root:not([data-theme="light"]) .tag.origen-repaso{background:#2e2752;color:#c9bfff}:root:not([data-theme="light"]) .tag.origen-prof{background:#4a2c10;color:#ffc68f}:root:not([data-theme="light"]) .tag.origen-gen{background:#2b2f36;color:#b9bfc9}}
+:root[data-theme="dark"] .tag.origen-tema{background:#1e3d28;color:#9fe0b2}:root[data-theme="dark"] .tag.origen-repaso{background:#2e2752;color:#c9bfff}:root[data-theme="dark"] .tag.origen-prof{background:#4a2c10;color:#ffc68f}:root[data-theme="dark"] .tag.origen-gen{background:#2b2f36;color:#b9bfc9}
 .q{font-size:1.08rem;font-weight:600;margin:0}
 .caso.mono{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:.84rem}
 .caso{border:1px solid var(--line);border-radius:8px;padding:10px 12px;font-size:.95rem;line-height:1.5;white-space:pre-wrap;max-height:45vh;overflow:auto}
@@ -217,13 +220,21 @@ function confirmarSalida(){
   return false;
 }
 
+const ORIGEN = { tema: "Cuestionario del tema", repaso: "Repaso del campus", prof: "Del profesor", gen: "Hecha por Claude" };
+const origenes = q => q.ori || (q.src === "real" ? [] : [q.src || "gen"]);
+function etiquetas(q){
+  const out = [el("span", {class:"tag"}, q.n ? `Pregunta ${q.n} del ${q.src === "real" ? "modelo" : "examen"}` : `Tema ${q.t}`)];
+  for (const o of origenes(q)) if (ORIGEN[o]) out.push(" ", el("span", {class:"tag origen-" + o}, ORIGEN[o]));
+  return out;
+}
 function home(){
   const v = $("#view"); v.textContent = "";
   const qs = BANK.filter(q => q.s === subj);
   const temas = [...new Set(qs.map(q => q.t))].sort((a, b) => a - b);
   const hist = progreso.historial.filter(h => h.s === subj);
   const fallos = qs.filter(q => (progreso.fallos[qid(q)] || 0) > 0);
-  const prof = qs.filter(q => q.src === "prof");
+  const porOrigen = o => qs.filter(q => origenes(q).includes(o));
+  const tema = porOrigen("tema"), repaso = porOrigen("repaso"), prof = porOrigen("prof");
   const media = hist.length ? hist.reduce((a, h) => a + h.nota, 0) / hist.length : null;
   const mejor = hist.length ? Math.max(...hist.map(h => h.nota)) : null;
 
@@ -257,8 +268,12 @@ function home(){
         el("strong", {}, "Por tema"), el("small", {}, "Todas las preguntas de un tema, con la explicación tras cada respuesta.")),
       el("button", {class:"mode", disabled: !fallos.length, onclick(){ start("fallos", shuffle(fallos)); }},
         el("strong", {}, "Repasar fallos"), el("small", {}, fallos.length ? `${fallos.length} preguntas que has fallado. Se quitan al acertarlas.` : "Aún no has fallado ninguna.")),
+      tema.length ? el("button", {class:"mode", onclick(){ start("practica", shuffle(tema)); }},
+        el("strong", {}, "Cuestionarios del tema"), el("small", {}, `Las ${tema.length} preguntas de los cuestionarios de 10 preguntas de cada tema del campus.`)) : null,
+      repaso.length ? el("button", {class:"mode", onclick(){ start("practica", shuffle(repaso)); }},
+        el("strong", {}, "Repasos del campus"), el("small", {}, `Las ${repaso.length} preguntas de los repasos de 20 preguntas (temas 1-7 y 8-15).`)) : null,
       prof.length ? el("button", {class:"mode", onclick(){ start("practica", shuffle(prof)); }},
-        el("strong", {}, "Preguntas del profesor"), el("small", {}, `Las ${prof.length} preguntas modelo del documento del profesor.`)) : null
+        el("strong", {}, "Preguntas del profesor"), el("small", {}, `Las ${prof.length} preguntas que ha pasado el profesor (Kahoot, PDF, clases).`)) : null
     ),
     el("div", {class:"row"}, el("label", {for:"n-preg"}, "Simulacro:"), nSel, el("label", {for:"tema-sel"}, "Tema:"), temaSel)
   ));
@@ -405,7 +420,7 @@ function pregunta(){
   v.append(el("section", {class:"card"},
     el("div", {class:"meta"}, el("span", {}, `Pregunta ${run.i + 1} de ${total}`),
       run.fin ? el("span", {id:"reloj", "aria-live":"off"}, "Quedan " + restante()) : null,
-      el("span", {}, el("span", {class:"tag"}, q.src === "real" ? `Pregunta ${q.n} del modelo` : `Tema ${q.t}`), q.src === "prof" ? " " : null, q.src === "prof" ? el("span", {class:"tag"}, "Del profesor") : null)),
+      el("span", {}, ...etiquetas(q))),
     el("div", {class:"progress", "aria-hidden":"true"}, el("i", {style:`width:${(run.i / total) * 100}%`})),
     q.cp ? el("div", {class:"caso" + (/\n01: /.test(q.cp) ? " mono" : "")}, el("strong", {}, "Caso práctico. "), q.cp) : null,
     el("p", {class:"q"}, q.q),
@@ -484,7 +499,7 @@ function terminar(){
   if (fallidas.length) {
     v.append(el("section", {class:"card"}, el("h3", {}, `Repasa tus fallos (${fallidas.length})`),
       el("div", {class:"review"}, fallidas.map(p => el("div", {class:"item"},
-        el("span", {class:"tag"}, p.q.src === "real" ? `Pregunta ${p.q.n} del modelo` : `Tema ${p.q.t}`),
+        el("span", {}, ...etiquetas(p.q)),
         p.q.cp ? el("p", {class:"note"}, "Caso práctico: " + p.q.cp) : null,
         el("p", {}, el("strong", {}, p.q.q)),
         p.q.code ? el("pre", {class:"code"}, p.q.code) : null,
@@ -498,7 +513,7 @@ function terminar(){
 
 /* ---------- Arranque ---------- */
 // Cada vez que cambies cualquier archivo, sube este número y el de version.json (los dos iguales)
-const VERSION = "11";
+const VERSION = "22";
 (async function(){
   $("#view").append(el("section", {class:"card"}, el("p", {class:"empty"}, "Cargando preguntas…")));
   // Versión publicada: se lee siempre sin caché (?t=ahora). Si esta página es más antigua, se recarga
