@@ -496,24 +496,25 @@ function terminar(){
       el("button", {class:"btn", onclick(){ run = null; home(); }}, "Volver al inicio"),
       el("button", {class:"btn ghost", onclick(){ start(run.modo, shuffle(run.preguntas.map(p => p.q)), run.opciones); }}, "Repetir estas preguntas"))
   ));
-  if (fallidas.length) {
-    v.append(el("section", {class:"card"}, el("h3", {}, `Repasa tus fallos (${fallidas.length})`),
-      el("div", {class:"review"}, fallidas.map(p => el("div", {class:"item"},
-        el("span", {}, ...etiquetas(p.q)),
-        p.q.cp ? el("p", {class:"note"}, "Caso práctico: " + p.q.cp) : null,
-        el("p", {}, el("strong", {}, p.q.q)),
-        p.q.code ? el("pre", {class:"code"}, p.q.code) : null,
-        el("p", {class:"yours"}, "Tu respuesta: " + (p.r == null ? "sin contestar" : p.q.o[p.r])),
-        el("p", {class:"right"}, "Correcta: " + p.q.o[p.q.c]),
-        p.q.e ? el("p", {class:"note"}, p.q.e) : null)))));
-  } else {
-    v.append(el("section", {class:"card"}, el("p", {}, "¡Pleno! No has fallado ninguna.")));
-  }
+  // Corrección completa: todas las preguntas, con las 4 opciones; la correcta en verde y la tuya en rojo si fallaste
+  const todas = run.preguntas.map((p, i) => ({ ...p, r: run.resp[i], n: i + 1 }));
+  const estado = p => p.r == null ? ["En blanco", "note"] : p.r === p.q.c ? ["Bien", "right"] : ["Mal", "yours"];
+  v.append(el("section", {class:"card"},
+    el("h3", {}, `Corrección completa (${todas.length})`),
+    el("p", {class:"sub"}, fallidas.length ? `${fallidas.length} sin acertar. La correcta está en verde; tu respuesta, en rojo si fallaste.` : "¡Pleno! No has fallado ninguna."),
+    el("div", {class:"review"}, todas.map(p => { const [txt, cls] = estado(p); return el("div", {class:"item"},
+      el("span", {}, el("strong", {class:cls}, `${p.n}. ${txt}`), " ", ...etiquetas(p.q)),
+      p.q.cp ? el("p", {class:"note"}, "Caso práctico: " + p.q.cp) : null,
+      el("p", {}, el("strong", {}, p.q.q)),
+      p.q.code ? el("pre", {class:"code"}, p.q.code) : null,
+      el("div", {class:"opts"}, p.orden.map((oi, pos) => el("div", {class:"opt" + (oi === p.q.c ? " ok" : oi === p.r ? " bad" : "")},
+        el("span", {class:"l"}, "abcd"[pos] + ")"), el("span", {}, p.q.o[oi], oi === p.r ? el("strong", {}, " ← tu respuesta") : "")))),
+      p.q.e ? el("p", {class:"note"}, p.q.e) : null); }))));
 }
 
 /* ---------- Arranque ---------- */
 // Cada vez que cambies cualquier archivo, sube este número y el de version.json (los dos iguales)
-const VERSION = "43";
+const VERSION = "46";
 (async function(){
   $("#view").append(el("section", {class:"card"}, el("p", {class:"empty"}, "Cargando preguntas…")));
   // Versión publicada: se lee siempre sin caché (?t=ahora). Si esta página es más antigua, se recarga
